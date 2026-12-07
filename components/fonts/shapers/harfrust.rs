@@ -21,12 +21,14 @@ use crate::{
 
 pub(crate) struct HarfrustGlyphShapingResult {
     data: Buffer,
+    is_vertical: bool,
 }
 
 struct ShapedGlyphIterator<'a> {
+    is_vertical: bool,
     shaped_glyph_data: &'a HarfrustGlyphShapingResult,
     current_glyph_offset: usize,
-    y_position: Au,
+    block_position: Au,
 }
 
 impl<'a> Iterator for ShapedGlyphIterator<'a> {
@@ -50,21 +52,29 @@ impl<'a> Iterator for ShapedGlyphIterator<'a> {
         let x_advance = Au::from_f64_px(Shaper::fixed_to_float(pos_info_i.x_advance));
         let y_advance = Au::from_f64_px(Shaper::fixed_to_float(pos_info_i.y_advance));
 
-        let offset = if x_offset.is_zero() && y_offset.is_zero() && y_advance.is_zero() {
-            None
+        // HarfBuzz advances and offsets are physical with negative y moving upward, so this code
+        // compensates for that.
+        let (inline_offset, block_offset, inline_advance, block_advance) = if self.is_vertical {
+            (-y_offset, x_offset, -y_advance, x_advance)
         } else {
-            // adjust the pen..
-            if y_advance > Au::zero() {
-                self.y_position -= y_advance;
-            }
-
-            Some(Point2D::new(x_offset, self.y_position - y_offset))
+            (x_offset, -y_offset, x_advance, -y_advance)
         };
+
+        let block_offset = self.block_position + block_offset;
+        self.block_position += block_advance;
+
+        let (x_offset, y_offset) = if self.is_vertical {
+            (block_offset, inline_offset)
+        } else {
+            (inline_offset, block_offset)
+        };
+        let offset = Point2D::new(x_offset, y_offset);
+        let offset = (offset != Point2D::zero()).then_some(offset);
 
         Some(ShapedGlyph {
             glyph_id: glyph_info_i.glyph_id,
             string_byte_offset: glyph_info_i.cluster as usize,
-            advance: x_advance,
+            advance: inline_advance,
             offset,
         })
     }
@@ -88,9 +98,10 @@ impl GlyphShapingResult for HarfrustGlyphShapingResult {
 
     fn iter(&self) -> impl Iterator<Item = ShapedGlyph> {
         ShapedGlyphIterator {
+            is_vertical: self.is_vertical,
             shaped_glyph_data: self,
             current_glyph_offset: 0,
-            y_position: Au::zero(),
+            block_position: Au::zero(),
         }
     }
 }
@@ -120,7 +131,10 @@ impl Shaper {
         options: &crate::ShapingOptions,
         font_features: &[(Tag, u32)],
     ) -> HarfrustGlyphShapingResult {
-        let direction = if options.flags.contains(ShapingFlags::RTL_FLAG) {
+        let is_vertical = options.flags.contains(ShapingFlags::VERTICAL_FLAG);
+        let direction = if is_vertical {
+            harfrust::Direction::TopToBottom
+        } else if options.flags.contains(ShapingFlags::RTL_FLAG) {
             harfrust::Direction::RightToLeft
         } else {
             harfrust::Direction::LeftToRight
@@ -170,7 +184,10 @@ impl Shaper {
         )
         .expect("Error shaping text with HarfRust");
 
-        HarfrustGlyphShapingResult { data: buffer }
+        HarfrustGlyphShapingResult {
+            data: buffer,
+            is_vertical,
+        }
     }
 
     #[allow(dead_code)]

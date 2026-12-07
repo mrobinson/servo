@@ -596,6 +596,7 @@ impl LineItemLayout<'_, '_> {
         let font_key = font.key(
             self.layout.layout_context.painter_id,
             &self.layout.layout_context.font_context,
+            text_item.info.orientation.webrender_font_instance_flags(),
         );
 
         self.current_state.inline_advance += inline_advance;
@@ -607,6 +608,7 @@ impl LineItemLayout<'_, '_> {
                     run_data: text_item.text_fragment_run_data,
                     font,
                     font_key,
+                    orientation: text_item.info.orientation,
                     shaped_text_slice: text_item.shaped_text_slice,
                     justification_adjustment: self.justification_adjustment,
                     character_range_in_dom_node: text_item.character_range_in_dom_node,

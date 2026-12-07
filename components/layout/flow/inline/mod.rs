@@ -77,6 +77,7 @@ mod mathml_italics;
 mod shaping_queue;
 mod small_kana;
 pub mod text_run;
+mod text_run_orientation;
 pub mod text_transform;
 
 use std::cell::{Cell, OnceCell};
@@ -119,6 +120,7 @@ use style::values::specified::{AlignmentBaseline, DominantBaseline, TextAlignLas
 use text_run::{TextRun, get_font_for_first_font_for_style};
 use unicode_bidi::{BidiInfo, Level};
 
+pub use self::text_run_orientation::TextRunOrientation;
 use super::float::{Clear, PlacementAmongFloats};
 use super::{IndependentFloatOrAtomicLayoutResult, IndependentFormattingContextLayoutResult};
 use crate::SharedStyle;
